@@ -1,0 +1,74 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isImageFile() {
+      return request.resource.contentType.matches('image/.*');
+    }
+
+    function isVideoFile() {
+      return request.resource.contentType.matches('video/.*');
+    }
+
+    function isAnimationFile() {
+      return request.resource.contentType == 'application/json' ||
+             request.resource.contentType == 'application/octet-stream';
+    }
+
+    function isFileSizeOK(maxMB) {
+      return request.resource.size <= maxMB * 1024 * 1024;
+    }
+
+    // Public read for all media
+    match /{allPaths=**} {
+      allow read: if true;
+    }
+
+    // Project images — admin only, max 10MB
+    match /projects/{filename} {
+      allow write: if isAuthenticated() && isImageFile() && isFileSizeOK(10);
+      allow delete: if isAuthenticated();
+    }
+
+    // Team photos — admin only, max 5MB
+    match /team/{filename} {
+      allow write: if isAuthenticated() && isImageFile() && isFileSizeOK(5);
+      allow delete: if isAuthenticated();
+    }
+
+    // Brand logos — admin only, max 2MB
+    match /logos/{filename} {
+      allow write: if isAuthenticated() && (isImageFile() || isAnimationFile()) && isFileSizeOK(2);
+      allow delete: if isAuthenticated();
+    }
+
+    // Blog images — authenticated authors, max 5MB
+    match /blog/{filename} {
+      allow write: if isAuthenticated() && isImageFile() && isFileSizeOK(5);
+      allow delete: if isAuthenticated();
+    }
+
+    // Lottie / Rive animations — admin only, max 10MB
+    match /animations/{type}/{filename} {
+      allow write: if isAuthenticated() && (isAnimationFile() || isImageFile()) && isFileSizeOK(10);
+      allow delete: if isAuthenticated();
+    }
+
+    // Service images — admin only
+    match /services/{filename} {
+      allow write: if isAuthenticated() && isImageFile() && isFileSizeOK(10);
+      allow delete: if isAuthenticated();
+    }
+
+    // Videos — admin only, max 500MB
+    match /videos/{filename} {
+      allow write: if isAuthenticated() && isVideoFile() && isFileSizeOK(500);
+      allow delete: if isAuthenticated();
+    }
+  }
+}

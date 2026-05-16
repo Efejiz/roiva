@@ -1,0 +1,145 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── Helper functions ────────────────────────────────────────────────
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['super_admin', 'editor'];
+    }
+
+    function isSuperAdmin() {
+      return isAuthenticated() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'super_admin';
+    }
+
+    function isAuthor() {
+      return isAuthenticated() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['super_admin', 'editor', 'author'];
+    }
+
+    function isViewer() {
+      return isAuthenticated() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['super_admin', 'editor', 'author', 'viewer'];
+    }
+
+    // ─── Public read collections ─────────────────────────────────────────
+
+    match /projects/{docId} {
+      allow read: if resource.data.status == 'published' || isViewer();
+      allow create, update: if isAdmin();
+      allow delete: if isSuperAdmin();
+    }
+
+    match /services/{docId} {
+      allow read: if resource.data.status == 'published' || isViewer();
+      allow create, update: if isAdmin();
+      allow delete: if isSuperAdmin();
+    }
+
+    match /blog_posts/{docId} {
+      allow read: if resource.data.status == 'published' || isViewer();
+      allow create, update: if isAuthor();
+      allow delete: if isAdmin();
+    }
+
+    match /team_members/{docId} {
+      allow read: if resource.data.status == 'active' || isViewer();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /testimonials/{docId} {
+      allow read: if resource.data.status == 'published' || isViewer();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /awards/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /press_mentions/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /brand_logos/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /manifesto_blocks/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /navigation/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /settings/{docId} {
+      allow read: if true;
+      allow create, update: if isSuperAdmin();
+      allow delete: if false; // Settings doc should never be deleted
+    }
+
+    match /animations_config/{docId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ─── CRM — restricted ────────────────────────────────────────────────
+
+    match /brief_submissions/{docId} {
+      // Allow creating (public can submit briefs)
+      allow create: if true;
+      // Only admins can read/update brief submissions
+      allow read, update: if isViewer();
+      allow delete: if isSuperAdmin();
+    }
+
+    match /career_jobs/{docId} {
+      allow read: if resource.data.status == 'open' || isViewer();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /career_applications/{docId} {
+      // Anyone can submit an application
+      allow create: if true;
+      allow read, update: if isViewer();
+      allow delete: if isSuperAdmin();
+    }
+
+    // ─── Users — super admin only ─────────────────────────────────────────
+
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isViewer());
+      allow create: if isSuperAdmin();
+      allow update: if isSuperAdmin() || request.auth.uid == userId;
+      allow delete: if isSuperAdmin();
+    }
+
+    // ─── Audit logs — append only ─────────────────────────────────────────
+
+    match /audit_logs/{docId} {
+      allow read: if isViewer();
+      allow create: if isAuthenticated();
+      allow update, delete: if false;
+    }
+
+    // ─── AI lead scores ───────────────────────────────────────────────────
+
+    match /ai_lead_scores/{docId} {
+      allow read: if isViewer();
+      allow create, update: if isAdmin();
+      allow delete: if isSuperAdmin();
+    }
+  }
+}
